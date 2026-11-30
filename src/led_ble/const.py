@@ -21,3 +21,10 @@ POSSIBLE_WRITE_CHARACTERISTIC_UUIDS = [
 POSSIBLE_READ_CHARACTERISTIC_UUIDS = [
     BASE_UUID_FORMAT.format(part) for part in ["ff02", "ffd0", "ffd4", "ffe0", "ffe4"]
 ]
+
+# The preset pattern a controller reports while showing a static colour. Writing
+# a colour or white level leaves any running effect, so the stored state must
+# say so; otherwise ``effect`` keeps naming the old effect and
+# ``set_brightness`` re-sends it. The next state notification replaces this
+# with whatever the controller reports.
+STATIC_PRESET_PATTERN = 0x41
