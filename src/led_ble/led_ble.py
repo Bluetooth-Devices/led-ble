@@ -602,11 +602,10 @@ class LEDBLE:
                 await self._send_command_locked(commands)
                 return
             except BleakNotFoundError:
-                _LOGGER.error(
+                _LOGGER.exception(
                     "%s: device not found, no longer in range, or poor RSSI: %s",
                     self.name,
                     self.rssi,
-                    exc_info=True,
                 )
                 raise
             except CharacteristicMissingError as ex:
