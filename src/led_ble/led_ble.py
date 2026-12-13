@@ -348,6 +348,20 @@ class LEDBLE:
             if self._client and self._client.is_connected:
                 self._reset_disconnect_timer()
                 return
+            if dropped_client := self._client:
+                # The device dropped the link. On BlueZ the dropped client keeps
+                # its D-Bus connection, and with it a notify session BlueZ turns
+                # back on at the next connect, which delivers every notification
+                # once more per dropped client; disconnect() releases it.
+                self._client = None
+                try:
+                    await dropped_client.disconnect()
+                except (BleakError, TimeoutError):
+                    _LOGGER.debug(
+                        "%s: Failed to release dropped client",
+                        self.name,
+                        exc_info=True,
+                    )
             _LOGGER.debug("%s: Connecting; RSSI: %s", self.name, self.rssi)
             for attempt in range(2):
                 client = await establish_connection(

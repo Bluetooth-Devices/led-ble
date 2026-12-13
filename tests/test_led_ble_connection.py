@@ -248,6 +248,33 @@ def test_ensure_connected_happy_path(loop, led, monkeypatch):
             led._disconnect_timer.cancel()
 
 
+@pytest.mark.parametrize("disconnect_error", [None, BleakError("gone")])
+def test_ensure_connected_releases_dropped_client(
+    loop, led, monkeypatch, disconnect_error
+):
+    dropped = Mock()
+    dropped.is_connected = False
+    dropped.disconnect = AsyncMock(side_effect=disconnect_error)
+    led._client = dropped
+    client = Mock()
+    client.is_connected = True
+    client.start_notify = AsyncMock()
+    connect = AsyncMock(return_value=client)
+    monkeypatch.setattr("led_ble.led_ble.establish_connection", connect)
+    led._resolve_characteristics = Mock(return_value=True)
+    led._resolve_protocol = AsyncMock()
+
+    loop.run_until_complete(led._ensure_connected())
+    try:
+        # The dropped client is released before the new connection is made.
+        dropped.disconnect.assert_awaited_once()
+        connect.assert_awaited_once()
+        assert led._client is client
+    finally:
+        if led._disconnect_timer:
+            led._disconnect_timer.cancel()
+
+
 def test_ensure_connected_retries_then_raises_when_chars_missing(
     loop, led, monkeypatch
 ):
