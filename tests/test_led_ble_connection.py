@@ -259,15 +259,20 @@ def test_ensure_connected_releases_dropped_client(
     client = Mock()
     client.is_connected = True
     client.start_notify = AsyncMock()
-    connect = AsyncMock(return_value=client)
+
+    async def _connect(*args, **kwargs):
+        # The dropped client is released before the new connection is made.
+        dropped.disconnect.assert_awaited_once()
+        assert led._client is None
+        return client
+
+    connect = AsyncMock(side_effect=_connect)
     monkeypatch.setattr("led_ble.led_ble.establish_connection", connect)
     led._resolve_characteristics = Mock(return_value=True)
     led._resolve_protocol = AsyncMock()
 
     loop.run_until_complete(led._ensure_connected())
     try:
-        # The dropped client is released before the new connection is made.
-        dropped.disconnect.assert_awaited_once()
         connect.assert_awaited_once()
         assert led._client is client
     finally:
