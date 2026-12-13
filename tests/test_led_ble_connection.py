@@ -137,6 +137,23 @@ def test_execute_disconnect_with_connected_client(loop, led):
     client.disconnect.assert_awaited_once()
 
 
+@pytest.mark.parametrize("disconnect_error", [None, BleakError("gone"), TimeoutError()])
+def test_execute_disconnect_releases_dropped_client(loop, led, disconnect_error):
+    # The idle timer fires after the device already dropped the link.
+    client = Mock()
+    client.is_connected = False
+    client.stop_notify = AsyncMock()
+    client.disconnect = AsyncMock(side_effect=disconnect_error)
+    led._client = client
+    led._read_char = Mock()
+
+    loop.run_until_complete(led._execute_disconnect())
+
+    assert led._client is None
+    client.stop_notify.assert_not_awaited()
+    client.disconnect.assert_awaited_once()
+
+
 def test_execute_disconnect_with_no_client(loop, led):
     led._client = None
     # Should be a no-op beyond resetting flags.
@@ -248,13 +265,10 @@ def test_ensure_connected_happy_path(loop, led, monkeypatch):
             led._disconnect_timer.cancel()
 
 
-@pytest.mark.parametrize("disconnect_error", [None, BleakError("gone")])
-def test_ensure_connected_releases_dropped_client(
-    loop, led, monkeypatch, disconnect_error
-):
+def test_ensure_connected_releases_dropped_client(loop, led, monkeypatch):
     dropped = Mock()
     dropped.is_connected = False
-    dropped.disconnect = AsyncMock(side_effect=disconnect_error)
+    dropped.disconnect = AsyncMock()
     led._client = dropped
     client = Mock()
     client.is_connected = True
