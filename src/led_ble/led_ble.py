@@ -348,6 +348,9 @@ class LEDBLE:
             if self._client and self._client.is_connected:
                 self._reset_disconnect_timer()
                 return
+            if dropped_client := self._client:
+                self._client = None
+                await self._release_dropped_client(dropped_client)
             _LOGGER.debug("%s: Connecting; RSSI: %s", self.name, self.rssi)
             for attempt in range(2):
                 client = await establish_connection(
@@ -531,6 +534,21 @@ class LEDBLE:
         )
         await self._execute_disconnect()
 
+    async def _release_dropped_client(
+        self, client: BleakClientWithServiceCache
+    ) -> None:
+        """Release a client whose link the device dropped.
+
+        On BlueZ it otherwise keeps its D-Bus connection and notify session,
+        which duplicate every notification after the next connect.
+        """
+        try:
+            await client.disconnect()
+        except (TimeoutError, BleakError):
+            _LOGGER.debug(
+                "%s: Failed to release dropped client", self.name, exc_info=True
+            )
+
     async def _execute_disconnect(self) -> None:
         """Execute disconnection."""
         async with self._connect_lock:
@@ -549,6 +567,8 @@ class LEDBLE:
                             "%s: Failed to stop notifications", self.name, exc_info=True
                         )
                 await client.disconnect()
+            elif client:
+                await self._release_dropped_client(client)
 
     @retry_bluetooth_connection_error(DEFAULT_ATTEMPTS)
     async def _send_command_locked(self, commands: list[bytes]) -> None:

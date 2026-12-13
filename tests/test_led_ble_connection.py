@@ -137,6 +137,23 @@ def test_execute_disconnect_with_connected_client(loop, led):
     client.disconnect.assert_awaited_once()
 
 
+@pytest.mark.parametrize("disconnect_error", [None, BleakError("gone"), TimeoutError()])
+def test_execute_disconnect_releases_dropped_client(loop, led, disconnect_error):
+    # The idle timer fires after the device already dropped the link.
+    client = Mock()
+    client.is_connected = False
+    client.stop_notify = AsyncMock()
+    client.disconnect = AsyncMock(side_effect=disconnect_error)
+    led._client = client
+    led._read_char = Mock()
+
+    loop.run_until_complete(led._execute_disconnect())
+
+    assert led._client is None
+    client.stop_notify.assert_not_awaited()
+    client.disconnect.assert_awaited_once()
+
+
 def test_execute_disconnect_with_no_client(loop, led):
     led._client = None
     # Should be a no-op beyond resetting flags.
@@ -243,6 +260,35 @@ def test_ensure_connected_happy_path(loop, led, monkeypatch):
         assert led._client is client
         client.start_notify.assert_awaited_once()
         led._resolve_protocol.assert_awaited_once()
+    finally:
+        if led._disconnect_timer:
+            led._disconnect_timer.cancel()
+
+
+def test_ensure_connected_releases_dropped_client(loop, led, monkeypatch):
+    dropped = Mock()
+    dropped.is_connected = False
+    dropped.disconnect = AsyncMock()
+    led._client = dropped
+    client = Mock()
+    client.is_connected = True
+    client.start_notify = AsyncMock()
+
+    async def _connect(*args, **kwargs):
+        # The dropped client is released before the new connection is made.
+        dropped.disconnect.assert_awaited_once()
+        assert led._client is None
+        return client
+
+    connect = AsyncMock(side_effect=_connect)
+    monkeypatch.setattr("led_ble.led_ble.establish_connection", connect)
+    led._resolve_characteristics = Mock(return_value=True)
+    led._resolve_protocol = AsyncMock()
+
+    loop.run_until_complete(led._ensure_connected())
+    try:
+        connect.assert_awaited_once()
+        assert led._client is client
     finally:
         if led._disconnect_timer:
             led._disconnect_timer.cancel()
