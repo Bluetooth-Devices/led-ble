@@ -30,6 +30,7 @@ from .const import (
     POSSIBLE_READ_CHARACTERISTIC_UUIDS,
     POSSIBLE_WRITE_CHARACTERISTIC_UUIDS,
     STATE_COMMAND,
+    STATIC_PRESET_PATTERN,
 )
 from .exceptions import CharacteristicMissingError
 from .model_db import get_model
@@ -208,7 +209,7 @@ class LEDBLE:
             self._state,
             rgb=rgb,
             w=0,
-            preset_pattern=1 if self.dream else self.preset_pattern_num,
+            preset_pattern=1 if self.dream else STATIC_PRESET_PATTERN,
         )
         self._fire_callbacks()
 
@@ -239,7 +240,7 @@ class LEDBLE:
             self._state,
             rgb=(rgbw[0], rgbw[1], rgbw[2]),
             w=rgbw[3],
-            preset_pattern=1 if self.dream else self.preset_pattern_num,
+            preset_pattern=1 if self.dream else STATIC_PRESET_PATTERN,
         )
         self._fire_callbacks()
 
@@ -264,7 +265,7 @@ class LEDBLE:
             self._state,
             rgb=(0, 0, 0),
             w=brightness,
-            preset_pattern=1 if self.dream else self.preset_pattern_num,
+            preset_pattern=1 if self.dream else STATIC_PRESET_PATTERN,
         )
         self._fire_callbacks()
 

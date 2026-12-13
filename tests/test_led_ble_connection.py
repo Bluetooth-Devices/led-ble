@@ -13,6 +13,8 @@ import pytest
 from bleak.exc import BleakDBusError, BleakError
 from bleak_retry_connector import BleakNotFoundError
 
+from flux_led.pattern import EFFECT_ID_NAME
+
 from led_ble.const import STATE_COMMAND
 from led_ble.exceptions import CharacteristicMissingError
 from led_ble.led_ble import LEDBLE
@@ -439,3 +441,43 @@ def test_execute_disconnect_without_read_char_skips_stop_notify(
     client.stop_notify.assert_not_awaited()
     client.disconnect.assert_awaited_once()
     assert led._client is None
+
+
+# ---------------------------------------------------------------------------
+# Leaving an effect: a solid colour or white level must clear the stored effect
+# ---------------------------------------------------------------------------
+_STROBE_PATTERN = next(k for k, v in EFFECT_ID_NAME.items() if v == "colorstrobe")
+
+
+def _led_running_strobe(led):
+    from dataclasses import replace
+
+    led._protocol = Mock()
+    led._protocol.construct_levels_change.return_value = [b"\x02"]
+    led._send_command = AsyncMock()
+    led._state = replace(led._state, power=True, preset_pattern=_STROBE_PATTERN)
+    assert led.effect == "colorstrobe"
+    return led
+
+
+@pytest.mark.parametrize(
+    ("method", "args"),
+    [
+        ("set_rgb", ((255, 0, 0),)),
+        ("set_rgbw", ((255, 0, 0, 0),)),
+        ("set_white", (128,)),
+    ],
+)
+def test_solid_colour_clears_stored_effect(loop, led, method, args):
+    _led_running_strobe(led)
+    loop.run_until_complete(getattr(led, method)(*args))
+    assert led.effect is None
+
+
+def test_brightness_after_solid_colour_does_not_resend_effect(loop, led):
+    _led_running_strobe(led)
+    loop.run_until_complete(led.set_rgb((255, 0, 0)))
+    led.async_set_effect = AsyncMock()
+    loop.run_until_complete(led.set_brightness(120))
+    led.async_set_effect.assert_not_called()
+    assert led.effect is None
