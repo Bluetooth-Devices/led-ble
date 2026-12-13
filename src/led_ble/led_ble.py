@@ -356,7 +356,7 @@ class LEDBLE:
                 self._client = None
                 try:
                     await dropped_client.disconnect()
-                except (BleakError, asyncio.TimeoutError):
+                except (TimeoutError, BleakError):
                     _LOGGER.debug(
                         "%s: Failed to release dropped client",
                         self.name,
